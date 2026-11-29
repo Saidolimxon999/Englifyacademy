@@ -498,6 +498,13 @@ initGate();
 if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=false;return;}try{var ref=fbDb.collection("users").doc(user.uid),snap=await ref.get(),local=JSON.parse(JSON.stringify(S));if(snap.exists&&snap.data().state){var cloud=snap.data().state;/* Cloud wins for an existing account; keep local state only for a brand-new cloud profile. */S=Object.assign(S,fsDecode(cloud));}else{S=Object.assign(S,local);}S.uid=user.uid;S.user={name:user.displayName||user.email||"Google foydalanuvchisi",email:user.email,photo:user.photoURL};S.entered=true;cloudReady=true;await ref.set({state:fsEncode(Object.assign({},S,{uid:user.uid})),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});var gate=$("#gate");if(gate){gate.classList.add("out");document.body.classList.remove("gated");setTimeout(function(){gate.hidden=true},450)}LR="";go();var mine=await fbDb.collection("classes").where("teacherUid","==",user.uid).get();S.classes=mine.docs.map(function(d){return d.data()});if(S.joined&&S.joined.code){var jc=await cloudClassRef(S.joined.code).get();if(jc.exists)S.hw=(jc.data().tasks||[]).map(function(t){return Object.assign({},t,{by:"t"})});}save();}catch(e){cloudReady=false;console.error("Firebase profile load:",e);var n=$("#gn");if(n)n.textContent="Firebase ma’lumotlarini yuklashda xato: "+(e.message||e);}});}
 </script>
 
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
 <script type="module">
 /* Englify Academy 3D tutor.
    Optional real model path: ./assets/freya.glb
@@ -508,7 +515,9 @@ if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=f
     THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
     ({GLTFLoader} = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js"));
   } catch (err) {
-    mounts.forEach(el => el.innerHTML = '<div style="height:100%;display:grid;place-items:center;color:white;text-align:center;padding:20px">3D ustozni yuklash uchun internetga ulaning.</div>');
+    document.querySelectorAll(".freya3d-mount").forEach(el => {
+      el.innerHTML = '<div style="height:100%;display:grid;place-items:center;color:white;text-align:center;padding:20px">3D ustozni yuklash uchun internetga ulaning va sahifani yangilang.</div>';
+    });
     console.warn("Englify 3D import:", err);
     return;
   }
