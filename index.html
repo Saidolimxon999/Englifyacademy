@@ -507,7 +507,7 @@ if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=f
 </script>
 <script type="module">
 /* Englify Academy 3D tutor.
-   Optional real model path: ./assets/freya.glb
+   Real Freya model: ./assets/freya_upper_body_small.glb
    The page works without the model using a procedural 3D placeholder. */
 (async function(){
   let THREE, GLTFLoader;
@@ -601,7 +601,7 @@ if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=f
     let model=makeFallback(); holder.add(model);
     const mixer=null;
     const loader=new GLTFLoader();
-    const modelUrl=window.ENGLIFY_FREYA_MODEL_URL || "./assets/freya.glb";
+    const modelUrl=window.ENGLIFY_FREYA_MODEL_URL || "./assets/freya_upper_body_small.glb";
     let activeMixer=null;
     loader.load(modelUrl, gltf=>{
       const real=gltf.scene;
