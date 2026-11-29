@@ -603,17 +603,42 @@ if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=f
     const loader=new GLTFLoader();
     const modelUrl=window.ENGLIFY_FREYA_MODEL_URL || "./assets/freya_upper_body_small.glb";
     let activeMixer=null;
+    let faceMouth=null, gestureLeft=null, gestureRight=null;
+    const gestureMat=new THREE.MeshStandardMaterial({color:0x7257c8,roughness:.72});
+    const handMat=new THREE.MeshStandardMaterial({color:0xe7b89e,roughness:.82});
+    function makeGestureArm(side){
+      const pivot=new THREE.Group();
+      pivot.position.set(side*.36,1.57,.17);
+      const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.34,4,10),gestureMat);
+      upper.position.set(side*.12,-.22,0); upper.rotation.z=side*-.18; pivot.add(upper);
+      const fore=new THREE.Mesh(new THREE.CapsuleGeometry(.055,.30,4,10),gestureMat);
+      fore.position.set(side*.22,-.53,.015); fore.rotation.z=side*-.12; pivot.add(fore);
+      const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,14,10),handMat);
+      hand.position.set(side*.24,-.72,.025); hand.scale.set(.8,1.15,.75); pivot.add(hand);
+      holder.add(pivot); return pivot;
+    }
+    function addSpeechFeatures(){
+      // Lightweight expressive overlays because this GLB has no facial rig or armature.
+      faceMouth=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshStandardMaterial({color:0x542333,roughness:.55}));
+      faceMouth.position.set(0,2.015,.615); faceMouth.scale.set(.068,.012,.014); holder.add(faceMouth);
+      gestureLeft=makeGestureArm(-1); gestureRight=makeGestureArm(1);
+    }
     loader.load(modelUrl, gltf=>{
       const real=gltf.scene;
       const box=new THREE.Box3().setFromObject(real), size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
       const scale=2.45/Math.max(size.y,.01);
+      realBaseScale=scale;
       real.scale.setScalar(scale); real.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
-      holder.remove(model); model=real; holder.add(model);
-      if(gltf.animations&&gltf.animations.length){activeMixer=new THREE.AnimationMixer(real);activeMixer.clipAction(gltf.animations[0]).play();}
+      holder.remove(model); model=real; holder.add(model); realModel=true;
+      addSpeechFeatures();
+      if(gltf.animations&&gltf.animations.length){activeMixer=new THREE.AnimationMixer(real);gltf.animations.forEach(clip=>activeMixer.clipAction(clip).play());}
     },undefined,()=>{/* Freya asset is optional until supplied. */});
 
     const clock=new THREE.Clock();
     let speaking=false, raf=0, visible=true;
+    // Real Freya GLB has clothing meshes but no embedded skeletal animations.
+    // Add lightweight procedural idle / speaking motion that also works on mobile.
+    let realModel=false, realBaseScale=1;
     function resize(){
       const w=Math.max(1,el.clientWidth), h=Math.max(1,el.clientHeight);
       renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
@@ -627,10 +652,29 @@ if(fbAuth){fbAuth.onAuthStateChanged(async function(user){if(!user){cloudReady=f
         const m=model.userData.mouth;
         m.scale.y=speaking ? .012+Math.abs(Math.sin(t*12))*.055 : .012;
       }
-      if(model && model===holder.children[0] && model.userData.mouth){
+      if(!realModel && model && model.userData && model.userData.mouth){
         model.position.y=Math.sin(t*1.7)*.025;
         model.rotation.y=Math.sin(t*.55)*.055;
         model.rotation.z=Math.sin(t*.8)*.012;
+      }
+      if(realModel && model){
+        // Idle breathing, attentive nod, speech mouth and small conversational hand gestures.
+        holder.position.y=Math.sin(t*1.65)*.018;
+        model.rotation.y=Math.sin(t*.48)*.035;
+        model.rotation.z=Math.sin(t*.72)*.012;
+        model.rotation.x=speaking ? Math.sin(t*2.8)*.012-.018 : Math.sin(t*.65)*.006;
+        const breath=1+Math.sin(t*1.8)*.003;
+        model.scale.x=realBaseScale*breath; model.scale.y=realBaseScale*breath; model.scale.z=realBaseScale*breath;
+        if(faceMouth){
+          const open=speaking ? .018+Math.abs(Math.sin(t*10.5))*.052 : .012;
+          faceMouth.scale.y=open;
+        }
+        if(gestureLeft&&gestureRight){
+          const wave=speaking ? Math.sin(t*3.1) : Math.sin(t*.8)*.08;
+          gestureLeft.rotation.z=-.10-wave*.24; gestureRight.rotation.z=.10+wave*.24;
+          gestureLeft.rotation.x=speaking ? Math.sin(t*2.4)*.12 : 0;
+          gestureRight.rotation.x=speaking ? Math.cos(t*2.4)*.12 : 0;
+        }
       }
       renderer.render(scene,camera);
     }
