@@ -374,12 +374,13 @@ function fsDecode(value){
 }
 function cloudSave(){if(!fbDb||!fbAuth||!fbAuth.currentUser||!cloudReady)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(function(){var uid=fbAuth.currentUser&&fbAuth.currentUser.uid;if(!uid)return;var data;try{data=fsEncode(JSON.parse(JSON.stringify(S)));}catch(e){console.warn("Cloud serialize:",e);return;}data.uid=uid;cloudWrite=fbDb.collection("users").doc(uid).set({state:data,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).catch(function(e){console.warn("Cloud save:",e);var n=$("#gn");if(n)n.textContent="Firebase saqlash xatosi: "+(e.message||e);}).finally(function(){cloudWrite=null;});},500);}
 function cloudClassRef(code){return fbDb.collection("classes").doc(String(code).toUpperCase())}
-var pendingRole=S.role||"s";
+var pendingRole="s";
 function chooseRole(r){pendingRole=r;S.role=r;var a=$("#roleStudent"),b=$("#roleTeacher"),h=$("#roleHint");if(a)a.classList.toggle("on",r==="s");if(b)b.classList.toggle("on",r==="t");if(h)h.textContent=r==="t"?"Ustoz rejimi tanlandi.":"O‘quvchi rejimi tanlandi.";save()}
 function googleLogin(){if(!fbAuth){$("#gn").textContent="Firebase yuklanmadi. Internetni tekshiring va sahifani yangilang.";return;}var provider=new firebase.auth.GoogleAuthProvider();fbAuth.signInWithPopup(provider).catch(function(e){$("#gn").textContent="Google kirish xatosi: "+(e.code||e.message);});}
 var $=function(s){return document.querySelector(s)};
 var S={role:"s",lvl:0,fast:false,box:{},hist:[],wrong:{},hw:[],vids:[],streak:0,last:"",sh:0,chat:[],settings:{rate:0.95,theme:"auto",notifications:false,publicRank:true}};
 try{var r=localStorage.getItem("enyoli2");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+pendingRole=S.role||"s";
 S.settings=Object.assign({rate:0.95,theme:"auto",notifications:false,publicRank:true},S.settings||{});if(S.settings.theme&&S.settings.theme!=="auto")document.documentElement.setAttribute("data-theme",S.settings.theme);
 if(!S.uid)S.uid="u"+Math.random().toString(36).slice(2,10);
 function save(){try{localStorage.setItem("enyoli2",JSON.stringify(S))}catch(e){}cloudSave()}
