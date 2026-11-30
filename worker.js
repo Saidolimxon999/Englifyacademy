@@ -1,4 +1,16 @@
-// ENGLIFY ACADEMY — OpenAI Cloudflare Worker (fixed)
+
+const MODEL = "@cf/meta/llama-3.2-3b-instruct";
+
+const SYSTEM_PROMPT = `
+You are Englify Academy's friendly AI English teacher.
+Teach English through Uzbek and English.
+Explain grammar in simple Uzbek (Latin script).
+Give English examples, vocabulary and short exercises.
+Correct mistakes kindly and explain why.
+Help with speaking, writing and pronunciation.
+Adapt to A1, A2, B1, B2 and C1 levels.
+Keep answers clear, helpful and age-appropriate.
+`;
 
 function allowedOrigins(env) {
   return String(env.ALLOW_ORIGIN || "")
@@ -7,19 +19,16 @@ function allowedOrigins(env) {
     .filter(Boolean);
 }
 
-const corsHeaders = (env, origin) => {
+function corsHeaders(env, origin) {
   const list = allowedOrigins(env);
-  let allow = "*";
-  if (list.length) {
-    allow = list.includes(origin) ? origin : list[0];
-  }
   return {
-    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Origin":
+      list.length ? (list.includes(origin) ? origin : list[0]) : "*",
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Vary": "Origin"
   };
-};
+}
 
 function json(data, status, cors) {
   return new Response(JSON.stringify(data), {
@@ -31,18 +40,11 @@ function json(data, status, cors) {
   });
 }
 
-const SYSTEM_PROMPT = `
-You are Englify Academy's friendly AI English teacher.
-You teach English to Uzbek-speaking learners.
-Explain grammar in simple Uzbek (Latin script).
-Give clear English examples, vocabulary and exercises.
-Correct mistakes kindly and encourage the learner.
-Keep answers age-appropriate and safe.
-`;
-
 export default {
   async fetch(request, env) {
-    const origin = (request.headers.get("Origin") || "").replace(/\/+$/, "");
+    const origin = (request.headers.get("Origin") || "")
+      .replace(/\/+$/, "");
+
     const cors = corsHeaders(env, origin);
 
     if (request.method === "OPTIONS") {
@@ -53,9 +55,9 @@ export default {
       return json({
         status: "online",
         service: "Englify Academy AI",
-        provider: "OpenAI",
-        keyConfigured: !!env.OPENAI_API_KEY,
-        model: env.MODEL || "gpt-5-mini"
+        provider: "Cloudflare Workers AI",
+        aiConfigured: !!env.AI,
+        model: MODEL
       }, 200, cors);
     }
 
@@ -63,119 +65,107 @@ export default {
       return json({ error: "Method not allowed" }, 405, cors);
     }
 
-    const list = allowedOrigins(env);
-    if (list.length && !list.includes(origin)) {
-      return json({
-        error: "forbidden",
-        details: `Origin not allowed: ${origin || "(none)"}`
-      }, 403, cors);
+    const origins = allowedOrigins(env);
+
+    if (origins.length && !origins.includes(origin)) {
+      return json({ error: "Origin not allowed" }, 403, cors);
     }
 
-    if (!env.OPENAI_API_KEY) {
-      return json({ error: "OPENAI_API_KEY is not configured" }, 500, cors);
+    if (!env.AI) {
+      return json({
+        error: "Workers AI binding AI is not configured"
+      }, 500, cors);
     }
 
     try {
       const body = await request.json();
 
-      let messages = body.messages || body.msgs || [];
-      if (!Array.isArray(messages)) messages = [];
+      const mode = String(body.mode || "tutor");
+      const topic = String(body.topic || "English learning")
+        .slice(0, 100);
+      const level = String(body.level || "A2").slice(0, 10);
 
-      if (!messages.length) {
+      let history = body.messages || body.msgs || [];
+
+      if (!Array.isArray(history)) history = [];
+
+      if (!history.length) {
         const message = body.message || body.prompt || body.text || "";
-        if (message) messages = [{ role: "user", content: message }];
+        if (message) {
+          history = [{ role: "user", content: message }];
+        }
       }
 
-      const input = messages
-        .filter(m => m && ["user", "assistant"].includes(m.role))
-        .slice(-16)
+      const messages = history
+        .filter(m =>
+          m &&
+          ["user", "assistant"].includes(m.role)
+        )
+        .slice(-12)
         .map(m => ({
           role: m.role,
-          content: String(m.content || m.text || "").slice(0, 3000)
+          content: String(m.content || m.text || "")
+            .slice(0, 3000)
         }))
         .filter(m => m.content.trim());
 
-      while (input.length && input[0].role !== "user") {
-        input.shift();
+      while (
+        messages.length &&
+        messages[0].role !== "user"
+      ) {
+        messages.shift();
       }
 
-      if (!input.length) {
-        return json({ error: "Please send a message." }, 400, cors);
+      if (!messages.length) {
+        return json({
+          error: "Please send a message."
+        }, 400, cors);
       }
 
-      const topic = String(body.topic || "free talk")
-        .replace(/["\n]/g, " ")
-        .slice(0, 80);
+      let instructions = SYSTEM_PROMPT +
+        "\nPractice mode: " + mode +
+        "\nTopic: " + topic +
+        "\nStudent level: " + level;
 
-      const level = String(body.level || "A2").slice(0, 10);
-
-      const instructions = body.mode === "talk"
-        ? `${SYSTEM_PROMPT}
+      if (mode === "talk") {
+        instructions += `
 You are now an English speaking partner.
-Topic: ${topic}.
-Student level: ${level}.
 Use simple natural English.
-Reply in 1-3 short sentences and finish with one question.
-If useful, explain a mistake briefly in Uzbek.`
-        : SYSTEM_PROMPT;
-
-      const model = env.MODEL || "gpt-5-mini";
-
-      const payload = {
-        model,
-        instructions,
-        input,
-        max_output_tokens: 2000
-      };
-
-      // Reasoning models (gpt-5, o-series) spend tokens on thinking.
-      if (/^(gpt-5|o\d)/.test(model)) {
-        payload.reasoning = { effort: "low" };
+Reply in 1-3 short sentences.
+Finish with one useful question.
+Briefly explain important mistakes in Uzbek when useful.
+`;
       }
 
-      const response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${String(env.OPENAI_API_KEY).trim()}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload)
+      const result = await env.AI.run(MODEL, {
+        messages: [
+          {
+            role: "system",
+            content: instructions
+          },
+          ...messages
+        ],
+        max_tokens: 700,
+        temperature: 0.6
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        console.error("OpenAI error:", response.status, JSON.stringify(result));
-        return json({
-          error: "OpenAI API error",
-          details: result.error?.message || "Request failed"
-        }, response.status, cors);
-      }
-
-      const reply = result.output_text ||
-        (result.output || [])
-          .flatMap(item => item.content || [])
-          .filter(item => item.type === "output_text")
-          .map(item => item.text)
-          .join("\n");
+      const reply = result?.response || "";
 
       if (!reply) {
-        console.error("Empty reply:", JSON.stringify(result));
         return json({
-          error: "Empty AI response",
-          details: result.incomplete_details?.reason || "No text returned"
+          error: "AI did not return a response."
         }, 502, cors);
       }
 
       return json({ reply }, 200, cors);
 
     } catch (error) {
-      console.error(error);
+      console.error("Workers AI error:", error);
+
       return json({
-        error: "Server error",
-        details: String(error && error.message || error)
+        error: "AI service error",
+        details: String(error.message || error)
       }, 500, cors);
     }
   }
 };
-        
